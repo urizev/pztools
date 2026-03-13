@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# ============================================================
+#  pz-backup.sh  –  Project Zomboid save backup & restore
+# ============================================================
+
+SAVES_DIR="$HOME/Zomboid/Saves"
+BACKUPS_DIR="$HOME/Zomboid/Backups"
+
+usage() {
+    echo "Usage: $(basename "$0") <command> [options]"
+    echo ""
+    echo "Commands:"
+    echo "  backup              Create a new backup of all saves"
+    echo "  restore [<name>]    Restore the latest backup, or a specific one by name"
+    echo "  list                List all available backups"
+    echo ""
+    echo "Examples:"
+    echo "  $(basename "$0") backup"
+    echo "  $(basename "$0") restore"
+    echo "  $(basename "$0") restore 20240315_143022"
+    echo "  $(basename "$0") list"
+}
+
+# ── backup ──────────────────────────────────────────────────
+cmd_backup() {
+    if [ ! -d "$SAVES_DIR" ]; then
+        echo "❌  Saves directory not found: $SAVES_DIR"
+        exit 1
+    fi
+
+    TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+    DEST="$BACKUPS_DIR/$TIMESTAMP"
+
+    mkdir -p "$DEST"
+
+    echo "📦  Creating backup: $TIMESTAMP"
+    echo "    From: $SAVES_DIR"
+    echo "    To:   $DEST"
+    echo ""
+
+    cp -r "$SAVES_DIR/." "$DEST/"
+
+    if [ $? -eq 0 ]; then
+        SIZE=$(du -sh "$DEST" 2>/dev/null | cut -f1)
+        echo "✅  Backup completed successfully! ($SIZE)"
+        echo "    Location: $DEST"
+    else
+        echo "❌  Backup failed."
+        rm -rf "$DEST"
+        exit 1
+    fi
+}
+
+# ── list ────────────────────────────────────────────────────
+cmd_list() {
+    if [ ! -d "$BACKUPS_DIR" ] || [ -z "$(ls -A "$BACKUPS_DIR" 2>/dev/null)" ]; then
+        echo "ℹ️   No backups found in $BACKUPS_DIR"
+        exit 0
+    fi
+
+    echo "📋  Available backups (newest first):"
+    echo ""
+    # Sort in reverse order (newest first), mark the latest
+    LATEST=$(ls -1 "$BACKUPS_DIR" | sort -r | head -1)
+    ls -1 "$BACKUPS_DIR" | sort -r | while read -r name; do
+        SIZE=$(du -sh "$BACKUPS_DIR/$name" 2>/dev/null | cut -f1)
+        if [ "$name" = "$LATEST" ]; then
+            echo "  ★ $name  ($SIZE)  ← latest"
+        else
+            echo "    $name  ($SIZE)"
+        fi
+    done
+}
+
+# ── restore ─────────────────────────────────────────────────
+cmd_restore() {
+    BACKUP_NAME="$1"
+
+    if [ ! -d "$BACKUPS_DIR" ] || [ -z "$(ls -A "$BACKUPS_DIR" 2>/dev/null)" ]; then
+        echo "❌  No backups found in $BACKUPS_DIR"
+        exit 1
+    fi
+
+    # If no backup name given, use the latest
+    if [ -z "$BACKUP_NAME" ]; then
+        BACKUP_NAME=$(ls -1 "$BACKUPS_DIR" | sort -r | head -1)
+        echo "ℹ️   No backup specified – using latest: $BACKUP_NAME"
+    fi
+
+    BACKUP_PATH="$BACKUPS_DIR/$BACKUP_NAME"
+
+    if [ ! -d "$BACKUP_PATH" ]; then
+        echo "❌  Backup not found: $BACKUP_PATH"
+        echo ""
+        cmd_list
+        exit 1
+    fi
+
+    echo "⚠️   This will OVERWRITE your current saves!"
+    echo "    Backup to restore: $BACKUP_NAME"
+    echo "    Target:            $SAVES_DIR"
+    echo ""
+    read -r -p "    Are you sure? [y/N] " confirm
+
+    if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+        echo "↩️   Restore cancelled."
+        exit 0
+    fi
+
+    # Safety: auto-backup current saves before restoring
+    if [ -d "$SAVES_DIR" ] && [ -n "$(ls -A "$SAVES_DIR" 2>/dev/null)" ]; then
+        SAFETY_TS=$(date +"%Y%m%d_%H%M%S")
+        SAFETY_DEST="$BACKUPS_DIR/pre-restore_${SAFETY_TS}"
+        echo ""
+        echo "🛡️   Auto-saving current saves before restore..."
+        mkdir -p "$SAFETY_DEST"
+        cp -r "$SAVES_DIR/." "$SAFETY_DEST/"
+        echo "    Saved to: $SAFETY_DEST"
+    fi
+
+    echo ""
+    echo "🔄  Restoring from $BACKUP_NAME..."
+
+    rm -rf "$SAVES_DIR"
+    mkdir -p "$SAVES_DIR"
+    cp -r "$BACKUP_PATH/." "$SAVES_DIR/"
+
+    if [ $? -eq 0 ]; then
+        echo "✅  Restore completed successfully!"
+    else
+        echo "❌  Restore failed."
+        exit 1
+    fi
+}
+
+# ── main ────────────────────────────────────────────────────
+COMMAND="$1"
+shift || true
+
+case "$COMMAND" in
+    backup)
+        cmd_backup
+        ;;
+    restore)
+        cmd_restore "$1"
+        ;;
+    list)
+        cmd_list
+        ;;
+    ""|-h|--help|help)
+        usage
+        ;;
+    *)
+        echo "❌  Unknown command: $COMMAND"
+        echo ""
+        usage
+        exit 1
+        ;;
+esac
