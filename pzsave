@@ -60,9 +60,9 @@ cmd_list() {
 
     echo "📋  Available backups (newest first):"
     echo ""
-    # Sort in reverse order (newest first), mark the latest
-    LATEST=$(ls -1 "$BACKUPS_DIR" | sort -r | head -1)
-    ls -1 "$BACKUPS_DIR" | sort -r | while read -r name; do
+    # Sort by modification time (newest first), mark the latest
+    LATEST=$(ls -1t "$BACKUPS_DIR" | head -1)
+    ls -1t "$BACKUPS_DIR" | while read -r name; do
         SIZE=$(du -sh "$BACKUPS_DIR/$name" 2>/dev/null | cut -f1)
         if [ "$name" = "$LATEST" ]; then
             echo "  ★ $name  ($SIZE)  ← latest"
@@ -83,7 +83,7 @@ cmd_restore() {
 
     # If no backup name given, use the latest
     if [ -z "$BACKUP_NAME" ]; then
-        BACKUP_NAME=$(ls -1 "$BACKUPS_DIR" | sort -r | head -1)
+        BACKUP_NAME=$(ls -1t "$BACKUPS_DIR" | head -1)
         echo "ℹ️   No backup specified – using latest: $BACKUP_NAME"
     fi
 
