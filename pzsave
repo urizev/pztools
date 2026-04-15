@@ -13,12 +13,14 @@ usage() {
     echo "  backup              Create a new backup of all saves"
     echo "  restore [<name>]    Restore the latest backup, or a specific one by name"
     echo "  list                List all available backups"
+    echo "  purge <N>           Keep only the N most recent backups and delete the rest"
     echo ""
     echo "Examples:"
     echo "  $(basename "$0") backup"
     echo "  $(basename "$0") restore"
     echo "  $(basename "$0") restore 20240315_143022"
     echo "  $(basename "$0") list"
+    echo "  $(basename "$0") purge 5"
 }
 
 # ── backup ──────────────────────────────────────────────────
@@ -70,6 +72,46 @@ cmd_list() {
             echo "    $name  ($SIZE)"
         fi
     done
+}
+
+# ── purge ───────────────────────────────────────────────────
+cmd_purge() {
+    KEEP="$1"
+
+    if [[ -z "$KEEP" ]] || [[ ! "$KEEP" =~ ^[0-9]+$ ]] || [[ "$KEEP" -lt 1 ]]; then
+        echo "❌  Please provide a valid number of backups to keep (N >= 1)."
+        echo "    Usage: $(basename "$0") purge <N>"
+        exit 1
+    fi
+
+    if [ ! -d "$BACKUPS_DIR" ] || [ -z "$(ls -A "$BACKUPS_DIR" 2>/dev/null)" ]; then
+        echo "ℹ️   No backups found in $BACKUPS_DIR"
+        exit 0
+    fi
+
+    echo "🧹  Purging old backups, keeping only the $KEEP most recent..."
+
+    # Get all backups sorted by modification time (newest first)
+    # Skip the first N backups and delete the rest
+    BACKUPS_TO_DELETE=$(ls -1t "$BACKUPS_DIR" | tail -n +$((KEEP + 1)))
+
+    if [ -z "$BACKUPS_TO_DELETE" ]; then
+        echo "✅  No backups need to be deleted."
+        exit 0
+    fi
+
+    # Read backups into an array to count them correctly
+    COUNT=0
+    while read -r name; do
+        if [ -n "$name" ]; then
+            echo "    Deleting: $name"
+            rm -rf "$BACKUPS_DIR/$name"
+            COUNT=$((COUNT + 1))
+        fi
+    done <<< "$BACKUPS_TO_DELETE"
+
+    echo ""
+    echo "✅  Purge completed. Deleted $COUNT backups."
 }
 
 # ── restore ─────────────────────────────────────────────────
@@ -146,6 +188,9 @@ case "$COMMAND" in
         ;;
     list)
         cmd_list
+        ;;
+    purge)
+        cmd_purge "$1"
         ;;
     ""|-h|--help|help)
         usage
