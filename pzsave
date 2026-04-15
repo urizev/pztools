@@ -13,14 +13,15 @@ usage() {
     echo "  backup              Create a new backup of all saves"
     echo "  restore [<name>]    Restore the latest backup, or a specific one by name"
     echo "  list                List all available backups"
-    echo "  purge <N>           Keep only the N most recent backups and delete the rest"
+    echo "  purge [<N>]         Keep only the N most recent backups and delete the rest (default: 5)"
     echo ""
     echo "Examples:"
     echo "  $(basename "$0") backup"
     echo "  $(basename "$0") restore"
     echo "  $(basename "$0") restore 20240315_143022"
     echo "  $(basename "$0") list"
-    echo "  $(basename "$0") purge 5"
+    echo "  $(basename "$0") purge"
+    echo "  $(basename "$0") purge 10"
 }
 
 # ── backup ──────────────────────────────────────────────────
@@ -76,11 +77,11 @@ cmd_list() {
 
 # ── purge ───────────────────────────────────────────────────
 cmd_purge() {
-    KEEP="$1"
+    KEEP="${1:-5}"
 
-    if [[ -z "$KEEP" ]] || [[ ! "$KEEP" =~ ^[0-9]+$ ]] || [[ "$KEEP" -lt 1 ]]; then
+    if [[ ! "$KEEP" =~ ^[0-9]+$ ]] || [[ "$KEEP" -lt 1 ]]; then
         echo "❌  Please provide a valid number of backups to keep (N >= 1)."
-        echo "    Usage: $(basename "$0") purge <N>"
+        echo "    Usage: $(basename "$0") purge [<N>]"
         exit 1
     fi
 
